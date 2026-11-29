@@ -33,6 +33,7 @@ from wine_deal_pipeline import (
     dedup_snippets,
     extract_deals_with_llm,
     fetch_naver_blog_deals,
+    is_generic_wine_name,
     normalize_and_cross_verify,
     run_demo,
 )
@@ -141,6 +142,13 @@ def main() -> None:
     print(
         f"[SYNC] 추출 {len(extracted)}건 → 검증 후 {len(payload)}건 → Upsert {len(saved)}건 "
         f"(LLM 오류 {llm_errors}건)"
+    )
+
+    # 6. 기존 적재분 자기치유: 이름 오류 비활성화 + 가격 역전 정리
+    cleanup = db.cleanup_invalid_deals(is_generic_wine_name)
+    print(
+        f"[CLEANUP] 이름 오류 비활성화 {cleanup['deactivated']}건, "
+        f"가격 역전 정리 {cleanup['price_fixed']}건"
     )
     if not payload:
         print("[WARN] 오늘 저장할 행사가 0건입니다. 소스/필터 상태를 점검하세요.", file=sys.stderr)

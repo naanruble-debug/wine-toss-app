@@ -170,3 +170,40 @@ class SupabaseWineClient:
             {"valid_until": "is.null", "observed_date": f"lt.{stale_cutoff}", "is_active": "eq.true"}
         )
         self._request(f"wine_deals?{query2}", method="PATCH", payload={"is_active": False})
+
+    # ------------------------------------------------------------------
+    def cleanup_invalid_deals(self, is_generic_name) -> dict[str, int]:
+        """이미 적재된 활성 행사 중 표시 규칙을 어긴 행을 정리한다 (자기치유 스윕).
+
+        ① 특정 상품명이 아닌 이름(수식어·품목명, 예: '가성비 화이트와인') → 비활성화
+        ② 정상가가 저장돼 있는데 판매가 >= 정상가 → 정상가·할인율을 비우고
+           가격 충돌 + 검증 보류로 표시 (앱에 역전된 취소선 가격이 뜨는 것 방지)
+        is_generic_name: wine_deal_pipeline.is_generic_wine_name 주입.
+        """
+        rows = self._request(
+            "wine_deals?select=id,wine_name_ko,sale_price,normal_price_est&is_active=eq.true"
+        ) or []
+        deactivated = 0
+        price_fixed = 0
+        for row in rows:
+            if is_generic_name(str(row.get("wine_name_ko", ""))):
+                self._request(
+                    f"wine_deals?id=eq.{row['id']}", method="PATCH", payload={"is_active": False}
+                )
+                deactivated += 1
+                continue
+            normal = row.get("normal_price_est")
+            sale = row.get("sale_price")
+            if isinstance(normal, int) and isinstance(sale, int) and sale >= normal:
+                self._request(
+                    f"wine_deals?id=eq.{row['id']}",
+                    method="PATCH",
+                    payload={
+                        "normal_price_est": None,
+                        "discount_rate": None,
+                        "price_conflict": True,
+                        "is_verified": False,
+                    },
+                )
+                price_fixed += 1
+        return {"deactivated": deactivated, "price_fixed": price_fixed}

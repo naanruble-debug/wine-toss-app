@@ -121,6 +121,26 @@ def normalize_name(name: str) -> str:
     return re.sub(r"[^a-z0-9가-힣]", "", without_year.lower())
 
 
+GENERIC_NAME_TOKENS = ("가성비", "추천", "베스트", "인기", "순위", "총정리", "모음집", "핫딜")
+CATEGORY_ONLY_NAMES = {
+    "와인", "화이트와인", "레드와인", "로제와인", "스파클링와인", "샴페인", "레드", "화이트", "로제",
+}
+
+
+def is_generic_wine_name(name_ko: str) -> bool:
+    """'가성비 화이트와인'처럼 특정 상품명이 아닌 수식어·품목명을 걸러낸다.
+
+    블로그 제목의 수식어구가 상품명으로 추출되는 사고 방지용 결정적 게이트.
+    LLM 프롬프트 규칙만으로는 재발을 막을 수 없어 코드에서도 검사한다.
+    """
+    raw = (name_ko or "").strip()
+    if not raw:
+        return True
+    if any(tok in raw for tok in GENERIC_NAME_TOKENS):
+        return True
+    return normalize_name(raw) in CATEGORY_ONLY_NAMES
+
+
 def snippet_fingerprint(title: str, snippet: str, post_date: str) -> str:
     raw = f"{title.strip()}|{snippet.strip()}|{post_date}"
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
@@ -226,6 +246,10 @@ LLM_SYSTEM_PROMPT = f"""
 - normal_price_est는 스니펫에 정상가/정가가 명시된 경우에만 그 값을 넣고, 없으면 반드시 null로 반환하라.
   정상가를 추정·계산·상상하지 마라.
 - valid_until도 스니펫에 행사 종료일이 명시된 경우에만 넣고, 없으면 null로 반환하라.
+- wine_name_ko는 실제로 구매할 수 있는 특정 상품명(생산자·브랜드 + 제품명)이어야 한다.
+  '가성비', '추천', '인기', '베스트' 같은 수식어구나 '화이트와인', '레드와인', '샴페인' 같은
+  품목·카테고리 표현은 상품명이 아니다. 글에서 특정 상품명을 확정할 수 없으면 그 항목은 deals에 넣지 마라.
+- 정상가와 할인가가 함께 언급되면 sale_price에는 반드시 할인가(더 낮은 가격)를 넣어라.
 - sale_price는 숫자만 반환하라 (콤마·'원' 표기 금지).
 
 출력 JSON 스키마:
@@ -292,7 +316,7 @@ def extract_deals_with_llm(
         mart = row.get("mart_name", "")
         price = parse_price(row.get("sale_price"))
         wine_ko = str(row.get("wine_name_ko", "")).strip()
-        if mart not in ALLOWED_MARTS or price is None or not wine_ko:
+        if mart not in ALLOWED_MARTS or price is None or not wine_ko or is_generic_wine_name(wine_ko):
             continue
         deal_type = row.get("deal_type", "정기할인")
         if deal_type not in ALLOWED_DEAL_TYPES:
@@ -385,6 +409,12 @@ def normalize_and_cross_verify(
         discount_rate = None
         if base_price and base_price > rep.sale_price:
             discount_rate = round((1 - rep.sale_price / base_price) * 100)
+        elif base_price:
+            # 판매가가 기준가(마스터 평균가 또는 스니펫 정상가) 이상이면 할인이 성립하지 않는다.
+            # 기준가를 그대로 저장하면 앱에 판매가보다 낮은 '취소선 정상가'가 표시되는 사고가 난다.
+            # → 정상가를 비워 가짜 할인이 표시되지 않게 하고, 가격 충돌로 표시해 검증을 보류한다.
+            base_price = None
+            price_conflict = True
 
         is_verified = (has_official or len(distinct_sources) >= 2) and not price_conflict
 
