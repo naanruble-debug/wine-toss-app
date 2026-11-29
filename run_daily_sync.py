@@ -21,6 +21,8 @@ import argparse
 import json
 import os
 import sys
+import time
+import urllib.error
 from dataclasses import asdict
 
 from supabase_client import SupabaseWineClient
@@ -98,14 +100,33 @@ def main() -> None:
     # 3. LLM 필터링 & JSON 구조화 (건별 오류 격리 + 호출 상한)
     extracted = []
     llm_errors = 0
+    # Gemini 무료 등급은 RPM 15 — 호출 간격 4.5초 페이싱 + 429 지수 백오프 재시도
+    llm_min_interval = 4.5
+    last_call_at = 0.0
     for item in candidates[: args.max_llm_calls]:
-        try:
-            extracted.extend(
-                extract_deals_with_llm(item, llm_key, model=llm_model, base_url=llm_base_url)
-            )
-        except Exception as exc:  # noqa: BLE001
-            llm_errors += 1
-            print(f"[WARN] LLM 정제 실패 ({item.get('post_date')} {item.get('title', '')[:30]}): {exc}", file=sys.stderr)
+        for attempt in range(4):
+            wait = llm_min_interval - (time.monotonic() - last_call_at)
+            if wait > 0:
+                time.sleep(wait)
+            try:
+                deals = extract_deals_with_llm(
+                    item, llm_key, model=llm_model, base_url=llm_base_url
+                )
+                last_call_at = time.monotonic()
+                extracted.extend(deals)
+                break
+            except urllib.error.HTTPError as exc:
+                last_call_at = time.monotonic()
+                if exc.code == 429 and attempt < 3:
+                    time.sleep(10 * (2**attempt))
+                    continue
+                llm_errors += 1
+                print(f"[WARN] LLM 정제 실패 ({item.get('post_date')} {item.get('title', '')[:30]}): {exc}", file=sys.stderr)
+                break
+            except Exception as exc:  # noqa: BLE001
+                llm_errors += 1
+                print(f"[WARN] LLM 정제 실패 ({item.get('post_date')} {item.get('title', '')[:30]}): {exc}", file=sys.stderr)
+                break
     if len(candidates) > args.max_llm_calls:
         print(f"[WARN] LLM 호출 상한({args.max_llm_calls})으로 {len(candidates) - args.max_llm_calls}건 미처리", file=sys.stderr)
 
