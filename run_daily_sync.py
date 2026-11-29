@@ -50,7 +50,11 @@ def main() -> None:
 
     naver_id = os.environ["NAVER_CLIENT_ID"]
     naver_secret = os.environ["NAVER_CLIENT_SECRET"]
-    llm_key = os.environ["OPENAI_API_KEY"]
+    llm_key = os.environ.get("GEMINI_API_KEY") or os.environ["OPENAI_API_KEY"]
+    llm_model = os.environ.get("LLM_MODEL", "gemini-3.5-flash-lite")
+    llm_base_url = os.environ.get(
+        "LLM_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/"
+    )
 
     db = SupabaseWineClient()
 
@@ -96,7 +100,9 @@ def main() -> None:
     llm_errors = 0
     for item in candidates[: args.max_llm_calls]:
         try:
-            extracted.extend(extract_deals_with_llm(item, llm_key))
+            extracted.extend(
+                extract_deals_with_llm(item, llm_key, model=llm_model, base_url=llm_base_url)
+            )
         except Exception as exc:  # noqa: BLE001
             llm_errors += 1
             print(f"[WARN] LLM 정제 실패 ({item.get('post_date')} {item.get('title', '')[:30]}): {exc}", file=sys.stderr)
