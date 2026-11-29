@@ -37,7 +37,7 @@ from datetime import date, datetime, timedelta
 from difflib import SequenceMatcher
 from typing import Any, Optional
 
-NAVER_BLOG_API_URL = "https://openapi.naver.com/v1/search/blog.json"
+NAVER_BLOG_API_URL = "https://naverapihub.apigw.ntruss.com/search/v1/blog"
 DEFAULT_KEYWORDS = [
     "이마트 와인 할인",
     "트레이더스 와인 행사",
@@ -161,8 +161,8 @@ def fetch_naver_blog_deals(
     req = urllib.request.Request(
         f"{NAVER_BLOG_API_URL}?{params}",
         headers={
-            "X-Naver-Client-Id": client_id,
-            "X-Naver-Client-Secret": client_secret,
+            "X-NCP-APIGW-API-KEY-ID": client_id,
+            "X-NCP-APIGW-API-KEY": client_secret,
         },
     )
     with urllib.request.urlopen(req, timeout=10) as resp:
@@ -238,8 +238,8 @@ LLM_SYSTEM_PROMPT = f"""
 def extract_deals_with_llm(
     snippet_item: dict[str, str],
     api_key: str,
-    model: str = "gpt-4o-mini",
-    base_url: str = "https://api.openai.com/v1",
+    model: str = "gemini-3.5-flash-lite",
+    base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/",
 ) -> list[StructuredDeal]:
     """실패하면 예외를 올린다 — 호출자가 건별로 격리 처리한다."""
     user_content = (
