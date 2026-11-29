@@ -40,8 +40,19 @@ from typing import Any, Optional
 NAVER_BLOG_API_URL = "https://naverapihub.apigw.ntruss.com/search/v1/blog"
 DEFAULT_KEYWORDS = [
     "이마트 와인 할인",
+    "이마트 와인장터",
     "트레이더스 와인 행사",
+    "트레이더스 와인 할인",
     "코스트코 와인 가격",
+    "코스트코 와인 할인",
+    "롯데마트 와인 할인",
+    "롯데마트 와인 행사",
+    "홈플러스 와인 할인",
+    "홈플러스 와인 행사",
+    "CU 와인 특가",
+    "GS25 와인 특가",
+    "세븐일레븐 와인 특가",
+    "이마트24 와인 특가",
     "편의점 와인 특가",
 ]
 ALLOWED_MARTS = (
