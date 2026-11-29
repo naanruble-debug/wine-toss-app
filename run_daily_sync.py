@@ -41,7 +41,7 @@ from wine_deal_pipeline import (
 def main() -> None:
     parser = argparse.ArgumentParser(description="와인 행사 일일 자동 동기화")
     parser.add_argument("--dry-run", action="store_true", help="DB 저장 및 외부 API 호출 없이 데모 파이프라인만 검증")
-    parser.add_argument("--max-llm-calls", type=int, default=150, help="하루 LLM 호출 상한 (비용 가드)")
+    parser.add_argument("--max-llm-calls", type=int, default=300, help="하루 LLM 호출 상한 (비용 가드)")
     args = parser.parse_args()
 
     if args.dry_run:
